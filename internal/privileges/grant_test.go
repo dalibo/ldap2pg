@@ -169,12 +169,22 @@ func TestExpandOwners(t *testing.T) {
 			},
 		},
 	}
-	grants := g.ExpandOwners(db)
+	grants := g.ExpandOwners(db, nil)
 	r.Len(t, grants, 3)
 	r.Equal(t, "o0", grants[0].Owner)
 	r.Equal(t, "toto", grants[0].Grantee)
 	r.Equal(t, "o1", grants[1].Owner)
 	r.Equal(t, "o2", grants[2].Owner)
+
+	// Global default privileges use database-wide creators.
+	g.Schema = ""
+	db.Schemas["nsp1"] = postgres.Schema{Creators: []string{"o0", "o3"}}
+	grants = g.ExpandOwners(db, databaseCreators(db))
+	r.Len(t, grants, 4)
+	r.Equal(t, "o0", grants[0].Owner)
+	r.Equal(t, "o1", grants[1].Owner)
+	r.Equal(t, "o2", grants[2].Owner)
+	r.Equal(t, "o3", grants[3].Owner)
 }
 
 func TestExpandSchema(t *testing.T) {

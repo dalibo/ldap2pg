@@ -167,7 +167,11 @@ func (g Grant) ExpandDatabase(database string) (out []Grant) {
 	return
 }
 
-func (g Grant) ExpandOwners(database postgres.Database) (out []Grant) {
+// ExpandOwners yields a grant for each creator of the schema.
+//
+// For global default privileges, allCreators is the union of creators of all
+// schemas of database. See databaseCreators.
+func (g Grant) ExpandOwners(database postgres.Database, allCreators []string) (out []Grant) {
 	if g.Owner != "__auto__" {
 		out = append(out, g)
 		return
@@ -178,27 +182,31 @@ func (g Grant) ExpandOwners(database postgres.Database) (out []Grant) {
 	}
 
 	// Yield default privilege for database owner.
-	var schemas []postgres.Schema
+	var creators []string
 	if g.Schema == "" {
-		schemas = slices.Collect(maps.Values(database.Schemas))
+		creators = allCreators
 	} else {
-		schemas = []postgres.Schema{database.Schemas[g.Schema]}
+		creators = database.Schemas[g.Schema].Creators
 	}
 
-	creators := mapset.NewSet[string]()
-	for _, s := range schemas {
-		creators.Append(s.Creators...)
-	}
-	creatorsList := creators.ToSlice()
-	slices.Sort(creatorsList)
-
-	for _, role := range creatorsList {
+	for _, role := range creators {
 		g := g // copy
 		g.Owner = role
 		out = append(out, g)
 	}
 
 	return
+}
+
+// databaseCreators returns the sorted union of creators of all schemas.
+func databaseCreators(database postgres.Database) []string {
+	creators := mapset.NewSet[string]()
+	for _, s := range database.Schemas {
+		creators.Append(s.Creators...)
+	}
+	l := creators.ToSlice()
+	slices.Sort(l)
+	return l
 }
 
 func (g Grant) ExpandSchemas(schemas []string) (out []Grant) {
@@ -234,8 +242,9 @@ func Expand(in []Grant, database postgres.Database) (out []Grant) {
 
 	in = out
 	out = nil
+	allCreators := databaseCreators(database)
 	for _, grant := range in {
-		for _, expansion := range grant.ExpandOwners(database) {
+		for _, expansion := range grant.ExpandOwners(database, allCreators) {
 			out = append(out, expansion)
 			// Log full expansion.
 			slog.Debug("Wants grant.", "grant", expansion, "database", grant.Database)
