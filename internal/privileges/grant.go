@@ -26,7 +26,7 @@ import (
 // Keep identifiers and bool fields last to avoid padding.
 type Grant struct {
 	ACL      string                 // Name of the referenced ACL: DATABASE, TABLES, etc.
-	Type     string                 // Privilege type (USAGE, SELECT, etc.)
+	Type     identifiers.Identifier // Privilege type (USAGE, SELECT, etc.)
 	Owner    identifiers.Identifier // For default privileges. Empty otherwise.
 	Grantee  identifiers.Identifier
 	Database identifiers.Identifier // Empty for instance grant.
@@ -36,7 +36,7 @@ type Grant struct {
 }
 
 func (g Grant) IsWildcard() bool {
-	return g.Type != ""
+	return !g.Type.IsZero()
 }
 
 var (
@@ -66,7 +66,7 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 	s = strings.ReplaceAll(s, "%", "%%")
 
 	// Replace keywords in query.
-	s = strings.ReplaceAll(s, "<privilege>", g.Type)
+	s = strings.ReplaceAll(s, "<privilege>", g.Type.String())
 	s = strings.ReplaceAll(s, "<acl>", g.ACL)
 	if strings.Contains(s, "<owner>") {
 		// default privileges are by design on keywords like TABLES, not identiers.
@@ -115,10 +115,10 @@ func (g Grant) String() string {
 		b.WriteByte(' ')
 	}
 
-	if g.Type == "" {
+	if g.Type.IsZero() {
 		b.WriteString("ANY")
 	} else {
-		b.WriteString(g.Type)
+		b.WriteString(g.Type.String())
 	}
 	b.WriteString(" ON ")
 	if !g.Owner.IsZero() {
