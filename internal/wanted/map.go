@@ -111,7 +111,8 @@ func (m Rules) Run(blacklist lists.Blacklist) (roles role.Map, grants map[string
 					errList = append(errList, fmt.Errorf("grant on unknown role"))
 					continue
 				}
-				grants[grant.ACL] = append(grants[grant.ACL], grant)
+				acl := grant.ACL.String()
+				grants[acl] = append(grants[acl], grant)
 			}
 		}
 	}

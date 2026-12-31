@@ -130,7 +130,7 @@ func (r GrantRule) Generate(results *ldap.Result) <-chan Grant {
 			for _, priv := range profiles[profile] {
 				acl := acls[priv.ACL()]
 				grant := Grant{
-					ACL:     priv.On,
+					ACL:     identifiers.New(priv.On),
 					Grantee: identifiers.New(r.To.Format(values)),
 					Type:    identifiers.New(priv.Type),
 				}

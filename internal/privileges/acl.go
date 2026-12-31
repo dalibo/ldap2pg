@@ -19,6 +19,7 @@ type ACL struct {
 	Grant   string
 	Revoke  string
 
+	id    identifiers.Identifier // Name as identifier, set by Register.
 	rowTo func(pgx.Row) (Grant, error)
 }
 
@@ -46,8 +47,9 @@ func (a ACL) Register() error {
 		return fmt.Errorf("unknown scope %q", a.Scope)
 	}
 
+	a.id = identifiers.New(a.Name)
 	g := Grant{
-		ACL:      a.Name,
+		ACL:      a.id,
 		Type:     identifiers.New("PRIV"),
 		Grantee:  identifiers.New("_grantee_"),
 		Owner:    identifiers.New("_owner_"),
@@ -82,8 +84,8 @@ func (a ACL) Uses(k string) bool {
 func (a ACL) RowTo(r pgx.Row) (Grant, error) {
 	g, err := a.rowTo(r)
 
-	if g.ACL == "" {
-		g.ACL = a.Name
+	if g.ACL.IsZero() {
+		g.ACL = a.id
 	}
 
 	if a.Uses("object") {

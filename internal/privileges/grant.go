@@ -23,9 +23,10 @@ import (
 // meaning of Object field changes to hold the privilege class : TABLES,
 // SEQUENCES, etc. instead of the name of an object.
 //
-// Keep identifiers and bool fields last to avoid padding.
+// All fields are identifiers to keep Grant small (16 bytes): ldap2pg may
+// handle millions of default privileges.
 type Grant struct {
-	ACL      string                 // Name of the referenced ACL: DATABASE, TABLES, etc.
+	ACL      identifiers.Identifier // Name of the referenced ACL: DATABASE, TABLES, etc.
 	Type     identifiers.Identifier // Privilege type (USAGE, SELECT, etc.)
 	Owner    identifiers.Identifier // For default privileges. Empty otherwise.
 	Grantee  identifiers.Identifier
@@ -67,7 +68,7 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 
 	// Replace keywords in query.
 	s = strings.ReplaceAll(s, "<privilege>", g.Type.String())
-	s = strings.ReplaceAll(s, "<acl>", g.ACL)
+	s = strings.ReplaceAll(s, "<acl>", g.ACL.String())
 	if strings.Contains(s, "<owner>") {
 		// default privileges are by design on keywords like TABLES, not identiers.
 		s = strings.ReplaceAll(s, "<object>", g.Object.String())
@@ -124,7 +125,7 @@ func (g Grant) String() string {
 	if !g.Owner.IsZero() {
 		b.WriteString(g.Object.String())
 	} else {
-		b.WriteString(g.ACL)
+		b.WriteString(g.ACL.String())
 		b.WriteByte(' ')
 		o := strings.Builder{}
 		if !g.Database.IsZero() && g.Schema.IsZero() && g.Object.IsZero() {
@@ -150,7 +151,7 @@ func (g Grant) String() string {
 }
 
 func (g Grant) ExpandDatabase(database string) (out []Grant) {
-	instanceWide := acls[g.ACL].Scope == "instance"
+	instanceWide := acls[g.ACL.String()].Scope == "instance"
 
 	if g.Database == allDatabases {
 		// Needs to substitute to one or all (instance-wide acl) databases.
