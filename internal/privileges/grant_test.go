@@ -13,7 +13,7 @@ func TestGrantString(t *testing.T) {
 		ACL:      "DATABASE",
 		Grantee:  identifiers.New("public"),
 		Type:     "CONNECT",
-		Database: "template1",
+		Database: identifiers.New("template1"),
 	}
 	r.Equal(t, `CONNECT ON DATABASE template1 TO public`, g.String())
 
@@ -21,7 +21,7 @@ func TestGrantString(t *testing.T) {
 		ACL:      "SCHEMA",
 		Grantee:  identifiers.New("public"),
 		Type:     "CREATE",
-		Database: "template1",
+		Database: identifiers.New("template1"),
 		Schema:   identifiers.New("public"),
 	}
 	r.Equal(t, `CREATE ON SCHEMA public TO public`, g.String())
@@ -30,7 +30,7 @@ func TestGrantString(t *testing.T) {
 		ACL:      "TABLE",
 		Grantee:  identifiers.New("public"),
 		Type:     "SELECT",
-		Database: "template1",
+		Database: identifiers.New("template1"),
 		Object:   "table1",
 		Schema:   identifiers.New("public"),
 	}
@@ -57,7 +57,7 @@ func TestGrantString(t *testing.T) {
 		ACL:      "TABLE",
 		Grantee:  identifiers.New("public"),
 		Type:     "SELECT",
-		Database: "template1",
+		Database: identifiers.New("template1"),
 		Object:   "table1",
 		Schema:   identifiers.New("public"),
 		Partial:  true,
@@ -94,11 +94,11 @@ func TestExpandDatabase(t *testing.T) {
 
 	g := Grant{
 		ACL:      "DATABASE-WIDE",
-		Database: "db0",
+		Database: identifiers.New("db0"),
 	}
 	grants := g.ExpandDatabase("db0")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 
 	grants = g.ExpandDatabase("other-b1")
 	r.Len(t, grants, 0)
@@ -108,10 +108,10 @@ func TestExpandDatabase(t *testing.T) {
 		delete(postgres.Databases, "db0")
 	}()
 
-	g.Database = "__all__"
+	g.Database = allDatabases
 	grants = g.ExpandDatabase("db0")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 }
 
 func TestExpandDatabaseInstanceWide(t *testing.T) {
@@ -127,31 +127,31 @@ func TestExpandDatabaseInstanceWide(t *testing.T) {
 
 	g := Grant{
 		ACL:      "INSTANCE-WIDE",
-		Database: "db0",
+		Database: identifiers.New("db0"),
 	}
 	grants := g.ExpandDatabase("db0")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 
 	grants = g.ExpandDatabase("other-db1")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 
 	postgres.Databases["db0"] = postgres.Database{}
 	defer func() {
 		delete(postgres.Databases, "db0")
 	}()
 
-	g.Database = "__all__"
+	g.Database = allDatabases
 	grants = g.ExpandDatabase("db0")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 	acls = nil
 }
 
 func TestExpandOwners(t *testing.T) {
 	g := Grant{
-		Database: "db0",
+		Database: identifiers.New("db0"),
 		Schema:   identifiers.New("nsp0"),
 		Owner:    autoOwner,
 		Grantee:  identifiers.New("toto"),
@@ -214,7 +214,7 @@ func TestFormatQuery(t *testing.T) {
 		ACL:      "DATABASE",
 		Type:     "CONNECT",
 		Grantee:  identifiers.New("public"),
-		Database: "template1",
+		Database: identifiers.New("template1"),
 		Object:   "object",
 		Schema:   identifiers.New("nsp"),
 	}
@@ -234,7 +234,7 @@ func TestFormatDefaultQuery(t *testing.T) {
 		ACL:      "TABLES",
 		Type:     "SELECT",
 		Grantee:  identifiers.New("public"),
-		Database: "template1",
+		Database: identifiers.New("template1"),
 		Schema:   identifiers.New("nsp"),
 	}
 

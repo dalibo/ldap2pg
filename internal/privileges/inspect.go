@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/postgres"
 	mapset "github.com/deckarep/golang-set/v2"
 )
@@ -90,6 +91,7 @@ func (i *inspector) iterGrants() chan Grant {
 			i.err = fmt.Errorf("bad query: %w", err)
 			return
 		}
+		database := identifiers.New(i.database.Name)
 		for rows.Next() {
 			grant, err := acl.RowTo(rows)
 			if err != nil {
@@ -97,14 +99,14 @@ func (i *inspector) iterGrants() chan Grant {
 				return
 			}
 
-			if grant.Database != "" {
+			if !grant.Database.IsZero() {
 				// GRANT ON DATABASE, filter out unmanaged databases.
-				_, exists := postgres.Databases[grant.Database]
+				_, exists := postgres.Databases[grant.Database.String()]
 				if !exists {
 					continue
 				}
 			} else if acl.Scope != "instance" {
-				grant.Database = i.database.Name
+				grant.Database = database
 			}
 
 			if !grant.Schema.IsZero() {

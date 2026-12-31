@@ -27,10 +27,10 @@ import (
 type Grant struct {
 	ACL      string                 // Name of the referenced ACL: DATABASE, TABLES, etc.
 	Type     string                 // Privilege type (USAGE, SELECT, etc.)
-	Database string                 // "" for instance grant.
 	Object   string                 // "" for both schema and database grants.
 	Owner    identifiers.Identifier // For default privileges. Empty otherwise.
 	Grantee  identifiers.Identifier
+	Database identifiers.Identifier // Empty for instance grant.
 	Schema   identifiers.Identifier // Empty for database grant.
 	Partial  bool                   // Used for ALL TABLES permissions.
 }
@@ -42,6 +42,8 @@ func (g Grant) IsWildcard() bool {
 var (
 	// autoOwner references owner placeholder expanded to schema creators.
 	autoOwner = identifiers.New("__auto__")
+	// allDatabases references database placeholder expanded to all databases.
+	allDatabases = identifiers.New("__all__")
 	// allSchemas references schema placeholder expanded to all schemas.
 	allSchemas = identifiers.New("__all__")
 	// publicRole references the PUBLIC pseudo-role.
@@ -76,7 +78,7 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 		s = strings.Replace(s, m, "%s", 1)
 		switch m {
 		case "<database>":
-			args = append(args, pgx.Identifier{g.Database})
+			args = append(args, pgx.Identifier{g.Database.String()})
 		case "<grantee>":
 			args = append(args, pgx.Identifier{g.Grantee.String()})
 		case "<object>":
@@ -125,8 +127,8 @@ func (g Grant) String() string {
 		b.WriteString(g.ACL)
 		b.WriteByte(' ')
 		o := strings.Builder{}
-		if g.Database != "" && g.Schema.IsZero() && g.Object == "" {
-			o.WriteString(g.Database)
+		if !g.Database.IsZero() && g.Schema.IsZero() && g.Object == "" {
+			o.WriteString(g.Database.String())
 		} else {
 			o.WriteString(g.Schema.String())
 			if g.Object != "" {
@@ -150,7 +152,7 @@ func (g Grant) String() string {
 func (g Grant) ExpandDatabase(database string) (out []Grant) {
 	instanceWide := acls[g.ACL].Scope == "instance"
 
-	if g.Database == "__all__" {
+	if g.Database == allDatabases {
 		// Needs to substitute to one or all (instance-wide acl) databases.
 		for name := range postgres.Databases {
 			if name != database && !instanceWide {
@@ -158,7 +160,7 @@ func (g Grant) ExpandDatabase(database string) (out []Grant) {
 				continue
 			}
 			g := g // copy
-			g.Database = name
+			g.Database = identifiers.New(name)
 			out = append(out, g)
 		}
 		if len(out) == 0 {
@@ -167,7 +169,7 @@ func (g Grant) ExpandDatabase(database string) (out []Grant) {
 		return
 	}
 
-	if instanceWide || g.Database == database {
+	if instanceWide || g.Database.String() == database {
 		// Accept grant on explicit database if instance-wide or for current database.
 		// Since main synchronize instanceWide ACL on default database, we cant have
 		// twice an explicit GRANT on default database and on target database. e.g. we
@@ -188,7 +190,7 @@ func (g Grant) ExpandOwners(database postgres.Database, allCreators []identifier
 		return
 	}
 
-	if database.Name != g.Database {
+	if database.Name != g.Database.String() {
 		return
 	}
 

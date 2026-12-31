@@ -148,7 +148,7 @@ func (r GrantRule) Generate(results *ldap.Result) <-chan Grant {
 				}
 
 				if acl.Scope != "instance" || acl.Uses("database") {
-					grant.Database = r.Database.Format(values)
+					grant.Database = identifiers.New(r.Database.Format(values))
 				}
 
 				ch <- grant
