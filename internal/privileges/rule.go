@@ -5,6 +5,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/ldap"
 	"github.com/dalibo/ldap2pg/v6/internal/lists"
 	"github.com/dalibo/ldap2pg/v6/internal/normalize"
@@ -135,7 +136,7 @@ func (r GrantRule) Generate(results *ldap.Result) <-chan Grant {
 				}
 
 				if acl.Uses("owner") {
-					grant.Owner = r.Owner.Format(values)
+					grant.Owner = identifiers.New(r.Owner.Format(values))
 				}
 
 				if acl.Uses("schema") {

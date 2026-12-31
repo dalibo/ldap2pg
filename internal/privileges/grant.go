@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/postgres"
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/jackc/pgx/v5"
@@ -22,20 +23,25 @@ import (
 // When Owner is non-zero, the grant represent a default privilege grant. The
 // meaning of Object field changes to hold the privilege class : TABLES,
 // SEQUENCES, etc. instead of the name of an object.
+//
+// Keep identifiers and bool fields last to avoid padding.
 type Grant struct {
-	Owner    string // For default privileges. Empty otherwise.
 	Grantee  string
-	ACL      string // Name of the referenced ACL: DATABASE, TABLES, etc.
-	Type     string // Privilege type (USAGE, SELECT, etc.)
-	Database string // "" for instance grant.
-	Schema   string // "" for database grant.
-	Object   string // "" for both schema and database grants.
-	Partial  bool   // Used for ALL TABLES permissions.
+	ACL      string                 // Name of the referenced ACL: DATABASE, TABLES, etc.
+	Type     string                 // Privilege type (USAGE, SELECT, etc.)
+	Database string                 // "" for instance grant.
+	Schema   string                 // "" for database grant.
+	Object   string                 // "" for both schema and database grants.
+	Owner    identifiers.Identifier // For default privileges. Empty otherwise.
+	Partial  bool                   // Used for ALL TABLES permissions.
 }
 
 func (g Grant) IsWildcard() bool {
 	return g.Type != ""
 }
+
+// autoOwner references owner placeholder expanded to schema creators.
+var autoOwner = identifiers.New("__auto__")
 
 var qArgRe = regexp.MustCompile(`<[a-z]+>`)
 
@@ -71,7 +77,7 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 		case "<object>":
 			args = append(args, pgx.Identifier{g.Object})
 		case "<owner>":
-			args = append(args, pgx.Identifier{g.Owner})
+			args = append(args, pgx.Identifier{g.Owner.String()})
 		case "<schema>":
 			args = append(args, pgx.Identifier{g.Schema})
 		default:
@@ -89,12 +95,12 @@ func (g Grant) String() string {
 		b.WriteString("PARTIAL ")
 	}
 
-	if g.Owner != "" {
+	if !g.Owner.IsZero() {
 		if g.Schema == "" {
 			b.WriteString("GLOBAL ")
 		}
 		b.WriteString("DEFAULT FOR ")
-		b.WriteString(g.Owner)
+		b.WriteString(g.Owner.String())
 		if g.Schema != "" {
 			b.WriteString(" IN SCHEMA ")
 			b.WriteString(g.Schema)
@@ -108,7 +114,7 @@ func (g Grant) String() string {
 		b.WriteString(g.Type)
 	}
 	b.WriteString(" ON ")
-	if g.Owner != "" {
+	if !g.Owner.IsZero() {
 		b.WriteString(g.Object)
 	} else {
 		b.WriteString(g.ACL)
@@ -171,8 +177,8 @@ func (g Grant) ExpandDatabase(database string) (out []Grant) {
 //
 // For global default privileges, allCreators is the union of creators of all
 // schemas of database. See databaseCreators.
-func (g Grant) ExpandOwners(database postgres.Database, allCreators []string) (out []Grant) {
-	if g.Owner != "__auto__" {
+func (g Grant) ExpandOwners(database postgres.Database, allCreators []identifiers.Identifier) (out []Grant) {
+	if g.Owner != autoOwner {
 		out = append(out, g)
 		return
 	}
@@ -182,7 +188,7 @@ func (g Grant) ExpandOwners(database postgres.Database, allCreators []string) (o
 	}
 
 	// Yield default privilege for database owner.
-	var creators []string
+	var creators []identifiers.Identifier
 	if g.Schema == "" {
 		creators = allCreators
 	} else {
@@ -199,13 +205,13 @@ func (g Grant) ExpandOwners(database postgres.Database, allCreators []string) (o
 }
 
 // databaseCreators returns the sorted union of creators of all schemas.
-func databaseCreators(database postgres.Database) []string {
-	creators := mapset.NewSet[string]()
+func databaseCreators(database postgres.Database) []identifiers.Identifier {
+	creators := mapset.NewSet[identifiers.Identifier]()
 	for _, s := range database.Schemas {
 		creators.Append(s.Creators...)
 	}
 	l := creators.ToSlice()
-	slices.Sort(l)
+	slices.SortFunc(l, identifiers.Compare)
 	return l
 }
 

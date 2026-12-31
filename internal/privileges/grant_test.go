@@ -3,6 +3,7 @@ package privileges
 import (
 	"testing"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/postgres"
 	r "github.com/stretchr/testify/require"
 )
@@ -37,7 +38,7 @@ func TestGrantString(t *testing.T) {
 
 	g = Grant{
 		ACL:    "GLOBAL DEFAULT",
-		Owner:  "postgres",
+		Owner:  identifiers.New("postgres"),
 		Type:   "SELECT",
 		Object: "TABLES",
 	}
@@ -45,7 +46,7 @@ func TestGrantString(t *testing.T) {
 
 	g = Grant{
 		ACL:    "SCHEMA DEFAULT",
-		Owner:  "postgres",
+		Owner:  identifiers.New("postgres"),
 		Type:   "SELECT",
 		Object: "TABLES",
 		Schema: "public",
@@ -152,7 +153,7 @@ func TestExpandOwners(t *testing.T) {
 	g := Grant{
 		Database: "db0",
 		Schema:   "nsp0",
-		Owner:    "__auto__",
+		Owner:    autoOwner,
 		Grantee:  "toto",
 	}
 	db := postgres.Database{
@@ -160,31 +161,35 @@ func TestExpandOwners(t *testing.T) {
 		Owner: "o0",
 		Schemas: map[string]postgres.Schema{
 			"nsp0": {
-				Owner: "o1",
-				Creators: []string{
-					"o0",
-					"o1",
-					"o2",
-				},
+				Owner:    "o1",
+				Creators: ids("o0", "o1", "o2"),
 			},
 		},
 	}
 	grants := g.ExpandOwners(db, nil)
 	r.Len(t, grants, 3)
-	r.Equal(t, "o0", grants[0].Owner)
+	r.Equal(t, "o0", grants[0].Owner.String())
 	r.Equal(t, "toto", grants[0].Grantee)
-	r.Equal(t, "o1", grants[1].Owner)
-	r.Equal(t, "o2", grants[2].Owner)
+	r.Equal(t, "o1", grants[1].Owner.String())
+	r.Equal(t, "o2", grants[2].Owner.String())
 
 	// Global default privileges use database-wide creators.
 	g.Schema = ""
-	db.Schemas["nsp1"] = postgres.Schema{Creators: []string{"o0", "o3"}}
+	// a3 is interned after o*: creators are sorted by name, not by identifier.
+	db.Schemas["nsp1"] = postgres.Schema{Creators: ids("a3", "o0")}
 	grants = g.ExpandOwners(db, databaseCreators(db))
 	r.Len(t, grants, 4)
-	r.Equal(t, "o0", grants[0].Owner)
-	r.Equal(t, "o1", grants[1].Owner)
-	r.Equal(t, "o2", grants[2].Owner)
-	r.Equal(t, "o3", grants[3].Owner)
+	r.Equal(t, "a3", grants[0].Owner.String())
+	r.Equal(t, "o0", grants[1].Owner.String())
+	r.Equal(t, "o1", grants[2].Owner.String())
+	r.Equal(t, "o2", grants[3].Owner.String())
+}
+
+func ids(names ...string) (out []identifiers.Identifier) {
+	for _, n := range names {
+		out = append(out, identifiers.New(n))
+	}
+	return
 }
 
 func TestExpandSchema(t *testing.T) {
@@ -225,7 +230,7 @@ func TestFormatQuery(t *testing.T) {
 
 func TestFormatDefaultQuery(t *testing.T) {
 	g := Grant{
-		Owner:    "alice",
+		Owner:    identifiers.New("alice"),
 		ACL:      "TABLES",
 		Type:     "SELECT",
 		Grantee:  "public",

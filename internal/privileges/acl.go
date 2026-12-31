@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/normalize"
 	"github.com/jackc/pgx/v5"
 )
@@ -49,7 +50,7 @@ func (a ACL) Register() error {
 		ACL:      a.Name,
 		Type:     "PRIV",
 		Grantee:  "_grantee_",
-		Owner:    "_owner_",
+		Owner:    identifiers.New("_owner_"),
 		Database: "_database_",
 		Schema:   "_schema_",
 		Object:   "_object_",
