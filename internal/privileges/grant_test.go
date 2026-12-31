@@ -1,6 +1,7 @@
 package privileges
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
@@ -96,11 +97,11 @@ func TestExpandDatabase(t *testing.T) {
 		ACL:      identifiers.New("DATABASE-WIDE"),
 		Database: identifiers.New("db0"),
 	}
-	grants := g.ExpandDatabase("db0")
+	grants := slices.Collect(g.ExpandDatabase("db0"))
 	r.Len(t, grants, 1)
 	r.Equal(t, "db0", grants[0].Database.String())
 
-	grants = g.ExpandDatabase("other-b1")
+	grants = slices.Collect(g.ExpandDatabase("other-b1"))
 	r.Len(t, grants, 0)
 
 	postgres.Databases["db0"] = postgres.Database{}
@@ -109,7 +110,7 @@ func TestExpandDatabase(t *testing.T) {
 	}()
 
 	g.Database = allDatabases
-	grants = g.ExpandDatabase("db0")
+	grants = slices.Collect(g.ExpandDatabase("db0"))
 	r.Len(t, grants, 1)
 	r.Equal(t, "db0", grants[0].Database.String())
 }
@@ -129,11 +130,11 @@ func TestExpandDatabaseInstanceWide(t *testing.T) {
 		ACL:      identifiers.New("INSTANCE-WIDE"),
 		Database: identifiers.New("db0"),
 	}
-	grants := g.ExpandDatabase("db0")
+	grants := slices.Collect(g.ExpandDatabase("db0"))
 	r.Len(t, grants, 1)
 	r.Equal(t, "db0", grants[0].Database.String())
 
-	grants = g.ExpandDatabase("other-db1")
+	grants = slices.Collect(g.ExpandDatabase("other-db1"))
 	r.Len(t, grants, 1)
 	r.Equal(t, "db0", grants[0].Database.String())
 
@@ -143,7 +144,7 @@ func TestExpandDatabaseInstanceWide(t *testing.T) {
 	}()
 
 	g.Database = allDatabases
-	grants = g.ExpandDatabase("db0")
+	grants = slices.Collect(g.ExpandDatabase("db0"))
 	r.Len(t, grants, 1)
 	r.Equal(t, "db0", grants[0].Database.String())
 	acls = nil
@@ -166,7 +167,7 @@ func TestExpandOwners(t *testing.T) {
 			},
 		},
 	}
-	grants := g.ExpandOwners(db, nil)
+	grants := slices.Collect(g.ExpandOwners(db, nil))
 	r.Len(t, grants, 3)
 	r.Equal(t, "o0", grants[0].Owner.String())
 	r.Equal(t, "toto", grants[0].Grantee.String())
@@ -177,7 +178,7 @@ func TestExpandOwners(t *testing.T) {
 	g.Schema = 0
 	// a3 is interned after o*: creators are sorted by name, not by identifier.
 	db.Schemas["nsp1"] = postgres.Schema{Creators: ids("a3", "o0")}
-	grants = g.ExpandOwners(db, databaseCreators(db))
+	grants = slices.Collect(g.ExpandOwners(db, databaseCreators(db)))
 	r.Len(t, grants, 4)
 	r.Equal(t, "a3", grants[0].Owner.String())
 	r.Equal(t, "o0", grants[1].Owner.String())
@@ -196,14 +197,14 @@ func TestExpandSchema(t *testing.T) {
 	g := Grant{
 		Schema: identifiers.New("nsp0"),
 	}
-	grants := g.ExpandSchemas(ids("nsp0", "nsp1"))
+	grants := slices.Collect(g.ExpandSchemas(ids("nsp0", "nsp1")))
 	r.Len(t, grants, 1)
 	r.Equal(t, "nsp0", grants[0].Schema.String())
 
 	g = Grant{
 		Schema: identifiers.New("__all__"),
 	}
-	grants = g.ExpandSchemas(ids("nsp0", "nsp1"))
+	grants = slices.Collect(g.ExpandSchemas(ids("nsp0", "nsp1")))
 	r.Len(t, grants, 2)
 	r.Equal(t, "nsp0", grants[0].Schema.String())
 	r.Equal(t, "nsp1", grants[1].Schema.String())
@@ -291,4 +292,51 @@ func TestGrantCompare(t *testing.T) {
 		a.Partial = true
 		r.Equal(t, -1, a.Compare(b), "field %d", i)
 	}
+}
+
+func TestExpand(t *testing.T) {
+	db := postgres.Database{
+		Name: "db0",
+		Schemas: map[string]postgres.Schema{
+			"nsp0": {Creators: ids("o0", "o1")},
+			"nsp1": {Creators: ids("o2")},
+		},
+	}
+	rules := []Grant{
+		{
+			// Expands to each creator of each schema.
+			ACL:      identifiers.New("SCHEMA DEFAULT"),
+			Database: identifiers.New("db0"),
+			Schema:   allSchemas,
+			Owner:    autoOwner,
+			Grantee:  identifiers.New("toto"),
+		},
+		{
+			// Expands to database-wide creators.
+			ACL:      identifiers.New("GLOBAL DEFAULT"),
+			Database: identifiers.New("db0"),
+			Owner:    autoOwner,
+			Grantee:  identifiers.New("toto"),
+		},
+		{
+			// Other database: skipped.
+			ACL:      identifiers.New("SCHEMA"),
+			Database: identifiers.New("db1"),
+			Schema:   identifiers.New("nsp0"),
+			Grantee:  identifiers.New("toto"),
+		},
+	}
+
+	grants := Expand(rules, db)
+	r.Len(t, grants, 6)
+	r.Equal(t, len(grants), cap(grants), "Expand must allocate exact size")
+
+	var got []string
+	for _, g := range grants {
+		got = append(got, g.Schema.String()+"/"+g.Owner.String())
+	}
+	r.ElementsMatch(t, []string{
+		"nsp0/o0", "nsp0/o1", "nsp1/o2",
+		"/o0", "/o1", "/o2",
+	}, got)
 }
