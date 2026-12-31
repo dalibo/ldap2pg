@@ -2,15 +2,27 @@ package privileges
 
 import (
 	"context"
+	"slices"
 
 	"github.com/dalibo/ldap2pg/v6/internal/postgres"
 	mapset "github.com/deckarep/golang-set/v2"
 )
 
 func Sync(ctx context.Context, really bool, dbname string, current, wanted []Grant) (int, error) {
-	wanted = Expand(wanted, postgres.Databases[dbname])
+	// Expand returns a new slice, sorting it leaves rules untouched.
+	wanted = sortGrants(Expand(wanted, postgres.Databases[dbname]))
+	current = sortGrants(current)
 	queries := diff(current, wanted)
 	return postgres.Apply(ctx, queries, really)
+}
+
+// sortGrants sorts grants in place and removes duplicates.
+//
+// aclexplode yields a duplicate for each grantor of a privilege.
+// Returns l shrinked, without reallocation.
+func sortGrants(l []Grant) []Grant {
+	slices.SortFunc(l, Grant.Compare)
+	return slices.Compact(l)
 }
 
 func diff(current, wanted []Grant) <-chan postgres.SyncQuery {
