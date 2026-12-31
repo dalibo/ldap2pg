@@ -7,7 +7,8 @@ WITH grants AS (
 	FROM pg_catalog.pg_language AS lang
   NATURAL JOIN aclexplode(COALESCE(lang.lanacl, acldefault('T', lang.lanowner))) AS grt
 )
-SELECT
+-- DISTINCT: aclexplode yields one row per grantor.
+SELECT DISTINCT
 	grants.priv AS "privilege",
 	grants.lanname AS "object",
 	COALESCE(grantee.rolname, 'public') AS grantee

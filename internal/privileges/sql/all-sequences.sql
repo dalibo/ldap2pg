@@ -16,7 +16,8 @@ grants AS (
 		relnamespace,
 		grt.privilege_type,
 		grt.grantee,
-		array_agg(relname ORDER BY relname) AS rels
+		-- DISTINCT: aclexplode yields one row per grantor.
+		array_agg(DISTINCT relname ORDER BY relname) AS rels
 	FROM pg_catalog.pg_class AS rel
   NATURAL JOIN aclexplode(rel.relacl) AS grt
 	WHERE relkind = 'S'

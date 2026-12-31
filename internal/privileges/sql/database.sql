@@ -7,7 +7,8 @@ WITH grants AS (
 	FROM pg_catalog.pg_database AS db
   NATURAL JOIN  aclexplode(COALESCE(db.datacl, acldefault('d', db.datdba))) AS grt
 )
-SELECT
+-- DISTINCT: aclexplode yields one row per grantor.
+SELECT DISTINCT
 	grants.priv AS "privilege",
 	grants.datname AS "object",
 	COALESCE(grantee.rolname, 'public') AS grantee
