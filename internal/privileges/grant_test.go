@@ -31,7 +31,7 @@ func TestGrantString(t *testing.T) {
 		Grantee:  identifiers.New("public"),
 		Type:     "SELECT",
 		Database: identifiers.New("template1"),
-		Object:   "table1",
+		Object:   identifiers.New("table1"),
 		Schema:   identifiers.New("public"),
 	}
 	r.Equal(t, `SELECT ON TABLE public.table1 TO public`, g.String())
@@ -40,7 +40,7 @@ func TestGrantString(t *testing.T) {
 		ACL:    "GLOBAL DEFAULT",
 		Owner:  identifiers.New("postgres"),
 		Type:   "SELECT",
-		Object: "TABLES",
+		Object: identifiers.New("TABLES"),
 	}
 	r.Equal(t, `GLOBAL DEFAULT FOR postgres SELECT ON TABLES`, g.String())
 
@@ -48,7 +48,7 @@ func TestGrantString(t *testing.T) {
 		ACL:    "SCHEMA DEFAULT",
 		Owner:  identifiers.New("postgres"),
 		Type:   "SELECT",
-		Object: "TABLES",
+		Object: identifiers.New("TABLES"),
 		Schema: identifiers.New("public"),
 	}
 	r.Equal(t, `DEFAULT FOR postgres IN SCHEMA public SELECT ON TABLES`, g.String())
@@ -58,7 +58,7 @@ func TestGrantString(t *testing.T) {
 		Grantee:  identifiers.New("public"),
 		Type:     "SELECT",
 		Database: identifiers.New("template1"),
-		Object:   "table1",
+		Object:   identifiers.New("table1"),
 		Schema:   identifiers.New("public"),
 		Partial:  true,
 	}
@@ -68,7 +68,7 @@ func TestGrantString(t *testing.T) {
 		ACL:     "LANGUAGE",
 		Grantee: identifiers.New("public"),
 		Type:    "USAGE",
-		Object:  "plpgsql",
+		Object:  identifiers.New("plpgsql"),
 	}
 	r.Equal(t, `USAGE ON LANGUAGE plpgsql TO public`, g.String())
 
@@ -215,7 +215,7 @@ func TestFormatQuery(t *testing.T) {
 		Type:     "CONNECT",
 		Grantee:  identifiers.New("public"),
 		Database: identifiers.New("template1"),
-		Object:   "object",
+		Object:   identifiers.New("object"),
 		Schema:   identifiers.New("nsp"),
 	}
 

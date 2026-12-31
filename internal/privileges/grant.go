@@ -27,11 +27,11 @@ import (
 type Grant struct {
 	ACL      string                 // Name of the referenced ACL: DATABASE, TABLES, etc.
 	Type     string                 // Privilege type (USAGE, SELECT, etc.)
-	Object   string                 // "" for both schema and database grants.
 	Owner    identifiers.Identifier // For default privileges. Empty otherwise.
 	Grantee  identifiers.Identifier
 	Database identifiers.Identifier // Empty for instance grant.
 	Schema   identifiers.Identifier // Empty for database grant.
+	Object   identifiers.Identifier // Empty for both schema and database grants.
 	Partial  bool                   // Used for ALL TABLES permissions.
 }
 
@@ -70,7 +70,7 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 	s = strings.ReplaceAll(s, "<acl>", g.ACL)
 	if strings.Contains(s, "<owner>") {
 		// default privileges are by design on keywords like TABLES, not identiers.
-		s = strings.ReplaceAll(s, "<object>", g.Object)
+		s = strings.ReplaceAll(s, "<object>", g.Object.String())
 	}
 
 	var args []any
@@ -82,7 +82,7 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 		case "<grantee>":
 			args = append(args, pgx.Identifier{g.Grantee.String()})
 		case "<object>":
-			args = append(args, pgx.Identifier{g.Object})
+			args = append(args, pgx.Identifier{g.Object.String()})
 		case "<owner>":
 			args = append(args, pgx.Identifier{g.Owner.String()})
 		case "<schema>":
@@ -122,20 +122,20 @@ func (g Grant) String() string {
 	}
 	b.WriteString(" ON ")
 	if !g.Owner.IsZero() {
-		b.WriteString(g.Object)
+		b.WriteString(g.Object.String())
 	} else {
 		b.WriteString(g.ACL)
 		b.WriteByte(' ')
 		o := strings.Builder{}
-		if !g.Database.IsZero() && g.Schema.IsZero() && g.Object == "" {
+		if !g.Database.IsZero() && g.Schema.IsZero() && g.Object.IsZero() {
 			o.WriteString(g.Database.String())
 		} else {
 			o.WriteString(g.Schema.String())
-			if g.Object != "" {
+			if !g.Object.IsZero() {
 				if o.Len() > 0 {
 					o.WriteByte('.')
 				}
-				o.WriteString(g.Object)
+				o.WriteString(g.Object.String())
 			}
 		}
 		b.WriteString(o.String())
