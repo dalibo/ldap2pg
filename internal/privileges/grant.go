@@ -3,11 +3,11 @@ package privileges
 import (
 	"fmt"
 	"log/slog"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/postgres"
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/jackc/pgx/v5"
@@ -22,20 +22,34 @@ import (
 // When Owner is non-zero, the grant represent a default privilege grant. The
 // meaning of Object field changes to hold the privilege class : TABLES,
 // SEQUENCES, etc. instead of the name of an object.
+//
+// All fields are identifiers to keep Grant small (16 bytes): ldap2pg may
+// handle millions of default privileges.
 type Grant struct {
-	Owner    string // For default privileges. Empty otherwise.
-	Grantee  string
-	ACL      string // Name of the referenced ACL: DATABASE, TABLES, etc.
-	Type     string // Privilege type (USAGE, SELECT, etc.)
-	Database string // "" for instance grant.
-	Schema   string // "" for database grant.
-	Object   string // "" for both schema and database grants.
-	Partial  bool   // Used for ALL TABLES permissions.
+	ACL      identifiers.Identifier // Name of the referenced ACL: DATABASE, TABLES, etc.
+	Type     identifiers.Identifier // Privilege type (USAGE, SELECT, etc.)
+	Owner    identifiers.Identifier // For default privileges. Empty otherwise.
+	Grantee  identifiers.Identifier
+	Database identifiers.Identifier // Empty for instance grant.
+	Schema   identifiers.Identifier // Empty for database grant.
+	Object   identifiers.Identifier // Empty for both schema and database grants.
+	Partial  bool                   // Used for ALL TABLES permissions.
 }
 
 func (g Grant) IsWildcard() bool {
-	return g.Type != ""
+	return !g.Type.IsZero()
 }
+
+var (
+	// autoOwner references owner placeholder expanded to schema creators.
+	autoOwner = identifiers.New("__auto__")
+	// allDatabases references database placeholder expanded to all databases.
+	allDatabases = identifiers.New("__all__")
+	// allSchemas references schema placeholder expanded to all schemas.
+	allSchemas = identifiers.New("__all__")
+	// publicRole references the PUBLIC pseudo-role.
+	publicRole = identifiers.New("public")
+)
 
 var qArgRe = regexp.MustCompile(`<[a-z]+>`)
 
@@ -53,11 +67,11 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 	s = strings.ReplaceAll(s, "%", "%%")
 
 	// Replace keywords in query.
-	s = strings.ReplaceAll(s, "<privilege>", g.Type)
-	s = strings.ReplaceAll(s, "<acl>", g.ACL)
+	s = strings.ReplaceAll(s, "<privilege>", g.Type.String())
+	s = strings.ReplaceAll(s, "<acl>", g.ACL.String())
 	if strings.Contains(s, "<owner>") {
 		// default privileges are by design on keywords like TABLES, not identiers.
-		s = strings.ReplaceAll(s, "<object>", g.Object)
+		s = strings.ReplaceAll(s, "<object>", g.Object.String())
 	}
 
 	var args []any
@@ -65,15 +79,15 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 		s = strings.Replace(s, m, "%s", 1)
 		switch m {
 		case "<database>":
-			args = append(args, pgx.Identifier{g.Database})
+			args = append(args, pgx.Identifier{g.Database.String()})
 		case "<grantee>":
-			args = append(args, pgx.Identifier{g.Grantee})
+			args = append(args, pgx.Identifier{g.Grantee.String()})
 		case "<object>":
-			args = append(args, pgx.Identifier{g.Object})
+			args = append(args, pgx.Identifier{g.Object.String()})
 		case "<owner>":
-			args = append(args, pgx.Identifier{g.Owner})
+			args = append(args, pgx.Identifier{g.Owner.String()})
 		case "<schema>":
-			args = append(args, pgx.Identifier{g.Schema})
+			args = append(args, pgx.Identifier{g.Schema.String()})
 		default:
 			return
 		}
@@ -89,57 +103,57 @@ func (g Grant) String() string {
 		b.WriteString("PARTIAL ")
 	}
 
-	if g.Owner != "" {
-		if g.Schema == "" {
+	if !g.Owner.IsZero() {
+		if g.Schema.IsZero() {
 			b.WriteString("GLOBAL ")
 		}
 		b.WriteString("DEFAULT FOR ")
-		b.WriteString(g.Owner)
-		if g.Schema != "" {
+		b.WriteString(g.Owner.String())
+		if !g.Schema.IsZero() {
 			b.WriteString(" IN SCHEMA ")
-			b.WriteString(g.Schema)
+			b.WriteString(g.Schema.String())
 		}
 		b.WriteByte(' ')
 	}
 
-	if g.Type == "" {
+	if g.Type.IsZero() {
 		b.WriteString("ANY")
 	} else {
-		b.WriteString(g.Type)
+		b.WriteString(g.Type.String())
 	}
 	b.WriteString(" ON ")
-	if g.Owner != "" {
-		b.WriteString(g.Object)
+	if !g.Owner.IsZero() {
+		b.WriteString(g.Object.String())
 	} else {
-		b.WriteString(g.ACL)
+		b.WriteString(g.ACL.String())
 		b.WriteByte(' ')
 		o := strings.Builder{}
-		if g.Database != "" && g.Schema == "" && g.Object == "" {
-			o.WriteString(g.Database)
+		if !g.Database.IsZero() && g.Schema.IsZero() && g.Object.IsZero() {
+			o.WriteString(g.Database.String())
 		} else {
-			o.WriteString(g.Schema)
-			if g.Object != "" {
+			o.WriteString(g.Schema.String())
+			if !g.Object.IsZero() {
 				if o.Len() > 0 {
 					o.WriteByte('.')
 				}
-				o.WriteString(g.Object)
+				o.WriteString(g.Object.String())
 			}
 		}
 		b.WriteString(o.String())
 	}
 
-	if g.Grantee != "" {
+	if !g.Grantee.IsZero() {
 		b.WriteString(" TO ")
-		b.WriteString(g.Grantee)
+		b.WriteString(g.Grantee.String())
 	}
 
 	return b.String()
 }
 
 func (g Grant) ExpandDatabase(database string) (out []Grant) {
-	instanceWide := acls[g.ACL].Scope == "instance"
+	instanceWide := acls[g.ACL.String()].Scope == "instance"
 
-	if g.Database == "__all__" {
+	if g.Database == allDatabases {
 		// Needs to substitute to one or all (instance-wide acl) databases.
 		for name := range postgres.Databases {
 			if name != database && !instanceWide {
@@ -147,7 +161,7 @@ func (g Grant) ExpandDatabase(database string) (out []Grant) {
 				continue
 			}
 			g := g // copy
-			g.Database = name
+			g.Database = identifiers.New(name)
 			out = append(out, g)
 		}
 		if len(out) == 0 {
@@ -156,7 +170,7 @@ func (g Grant) ExpandDatabase(database string) (out []Grant) {
 		return
 	}
 
-	if instanceWide || g.Database == database {
+	if instanceWide || g.Database.String() == database {
 		// Accept grant on explicit database if instance-wide or for current database.
 		// Since main synchronize instanceWide ACL on default database, we cant have
 		// twice an explicit GRANT on default database and on target database. e.g. we
@@ -167,32 +181,29 @@ func (g Grant) ExpandDatabase(database string) (out []Grant) {
 	return
 }
 
-func (g Grant) ExpandOwners(database postgres.Database) (out []Grant) {
-	if g.Owner != "__auto__" {
+// ExpandOwners yields a grant for each creator of the schema.
+//
+// For global default privileges, allCreators is the union of creators of all
+// schemas of database. See databaseCreators.
+func (g Grant) ExpandOwners(database postgres.Database, allCreators []identifiers.Identifier) (out []Grant) {
+	if g.Owner != autoOwner {
 		out = append(out, g)
 		return
 	}
 
-	if database.Name != g.Database {
+	if database.Name != g.Database.String() {
 		return
 	}
 
 	// Yield default privilege for database owner.
-	var schemas []postgres.Schema
-	if g.Schema == "" {
-		schemas = slices.Collect(maps.Values(database.Schemas))
+	var creators []identifiers.Identifier
+	if g.Schema.IsZero() {
+		creators = allCreators
 	} else {
-		schemas = []postgres.Schema{database.Schemas[g.Schema]}
+		creators = database.Schemas[g.Schema.String()].Creators
 	}
 
-	creators := mapset.NewSet[string]()
-	for _, s := range schemas {
-		creators.Append(s.Creators...)
-	}
-	creatorsList := creators.ToSlice()
-	slices.Sort(creatorsList)
-
-	for _, role := range creatorsList {
+	for _, role := range creators {
 		g := g // copy
 		g.Owner = role
 		out = append(out, g)
@@ -201,8 +212,19 @@ func (g Grant) ExpandOwners(database postgres.Database) (out []Grant) {
 	return
 }
 
-func (g Grant) ExpandSchemas(schemas []string) (out []Grant) {
-	if g.Schema != "__all__" {
+// databaseCreators returns the sorted union of creators of all schemas.
+func databaseCreators(database postgres.Database) []identifiers.Identifier {
+	creators := mapset.NewSet[identifiers.Identifier]()
+	for _, s := range database.Schemas {
+		creators.Append(s.Creators...)
+	}
+	l := creators.ToSlice()
+	slices.SortFunc(l, identifiers.Compare)
+	return l
+}
+
+func (g Grant) ExpandSchemas(schemas []identifiers.Identifier) (out []Grant) {
+	if g.Schema != allSchemas {
 		out = append(out, g)
 		return
 	}
@@ -227,15 +249,19 @@ func Expand(in []Grant, database postgres.Database) (out []Grant) {
 
 	in = out
 	out = nil
-	schemas := slices.Collect(maps.Keys(database.Schemas))
+	var schemas []identifiers.Identifier
+	for name := range database.Schemas {
+		schemas = append(schemas, identifiers.New(name))
+	}
 	for _, grant := range in {
 		out = append(out, grant.ExpandSchemas(schemas)...)
 	}
 
 	in = out
 	out = nil
+	allCreators := databaseCreators(database)
 	for _, grant := range in {
-		for _, expansion := range grant.ExpandOwners(database) {
+		for _, expansion := range grant.ExpandOwners(database, allCreators) {
 			out = append(out, expansion)
 			// Log full expansion.
 			slog.Debug("Wants grant.", "grant", expansion, "database", grant.Database)

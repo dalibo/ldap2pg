@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -46,7 +47,7 @@ func RowToDatabase(row pgx.CollectableRow) (database Database, err error) {
 type Schema struct {
 	Name     string
 	Owner    string
-	Creators []string
+	Creators []identifiers.Identifier
 }
 
 func RowToSchema(row pgx.CollectableRow) (s Schema, err error) {

@@ -98,20 +98,21 @@ func (m Rules) Run(blacklist lists.Blacklist) (roles role.Map, grants map[string
 			}
 
 			for grant := range item.generateGrants(&res.result) {
-				pattern := blacklist.MatchString(grant.Grantee)
+				pattern := blacklist.MatchString(grant.Grantee.String())
 				if pattern != "" {
 					slog.Debug(
 						"Ignoring grant to blacklisted role.",
 						"to", grant.Grantee, "pattern", pattern)
 					continue
 				}
-				_, exists := roles[grant.Grantee]
+				_, exists := roles[grant.Grantee.String()]
 				if !exists {
 					slog.Error("Generated grant on unwanted role.", "grant", grant, "role", grant.Grantee)
 					errList = append(errList, fmt.Errorf("grant on unknown role"))
 					continue
 				}
-				grants[grant.ACL] = append(grants[grant.ACL], grant)
+				acl := grant.ACL.String()
+				grants[acl] = append(grants[acl], grant)
 			}
 		}
 	}

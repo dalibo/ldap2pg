@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/normalize"
 	"github.com/jackc/pgx/v5"
 )
@@ -18,6 +19,7 @@ type ACL struct {
 	Grant   string
 	Revoke  string
 
+	id    identifiers.Identifier // Name as identifier, set by Register.
 	rowTo func(pgx.Row) (Grant, error)
 }
 
@@ -45,14 +47,15 @@ func (a ACL) Register() error {
 		return fmt.Errorf("unknown scope %q", a.Scope)
 	}
 
+	a.id = identifiers.New(a.Name)
 	g := Grant{
-		ACL:      a.Name,
-		Type:     "PRIV",
-		Grantee:  "_grantee_",
-		Owner:    "_owner_",
-		Database: "_database_",
-		Schema:   "_schema_",
-		Object:   "_object_",
+		ACL:      a.id,
+		Type:     identifiers.New("PRIV"),
+		Grantee:  identifiers.New("_grantee_"),
+		Owner:    identifiers.New("_owner_"),
+		Database: identifiers.New("_database_"),
+		Schema:   identifiers.New("_schema_"),
+		Object:   identifiers.New("_object_"),
 	}
 
 	if g.FormatQuery(a.Grant).IsZero() {
@@ -81,8 +84,8 @@ func (a ACL) Uses(k string) bool {
 func (a ACL) RowTo(r pgx.Row) (Grant, error) {
 	g, err := a.rowTo(r)
 
-	if g.ACL == "" {
-		g.ACL = a.Name
+	if g.ACL.IsZero() {
+		g.ACL = a.id
 	}
 
 	if a.Uses("object") {
@@ -94,10 +97,10 @@ func (a ACL) RowTo(r pgx.Row) (Grant, error) {
 	// Don't store database or schema in Object because rule expands them in ad-hoc fields.
 	if a.Uses("database") {
 		g.Database = g.Object
-		g.Object = ""
-	} else if g.Schema == "" && a.Uses("schema") {
+		g.Object = 0
+	} else if g.Schema.IsZero() && a.Uses("schema") {
 		g.Schema = g.Object
-		g.Object = ""
+		g.Object = 0
 	}
 
 	return g, err

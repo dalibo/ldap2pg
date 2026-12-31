@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/postgres"
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/jackc/pgx/v5"
@@ -54,7 +55,7 @@ func (instance *Instance) InspectCreators(ctx context.Context, dbname string, ma
 			if !managedRoles.Contains(name) {
 				continue
 			}
-			s.Creators = append(s.Creators, name)
+			s.Creators = append(s.Creators, identifiers.New(name))
 		}
 		slog.Debug("Found schema creators.", "database", database.Name, "schema", s.Name, "owner", s.Owner, "creators", s.Creators)
 		database.Schemas[c.Schema] = s

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/ldap"
 	"github.com/dalibo/ldap2pg/v6/internal/lists"
 	"github.com/dalibo/ldap2pg/v6/internal/normalize"
@@ -129,25 +130,25 @@ func (r GrantRule) Generate(results *ldap.Result) <-chan Grant {
 			for _, priv := range profiles[profile] {
 				acl := acls[priv.ACL()]
 				grant := Grant{
-					ACL:     priv.On,
-					Grantee: r.To.Format(values),
-					Type:    priv.Type,
+					ACL:     identifiers.New(priv.On),
+					Grantee: identifiers.New(r.To.Format(values)),
+					Type:    identifiers.New(priv.Type),
 				}
 
 				if acl.Uses("owner") {
-					grant.Owner = r.Owner.Format(values)
+					grant.Owner = identifiers.New(r.Owner.Format(values))
 				}
 
 				if acl.Uses("schema") {
-					grant.Schema = r.Schema.Format(values)
+					grant.Schema = identifiers.New(r.Schema.Format(values))
 				}
 
 				if acl.Uses("object") {
-					grant.Object = priv.Object
+					grant.Object = identifiers.New(priv.Object)
 				}
 
 				if acl.Scope != "instance" || acl.Uses("database") {
-					grant.Database = r.Database.Format(values)
+					grant.Database = identifiers.New(r.Database.Format(values))
 				}
 
 				ch <- grant

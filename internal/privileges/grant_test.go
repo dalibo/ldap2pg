@@ -3,79 +3,80 @@ package privileges
 import (
 	"testing"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/postgres"
 	r "github.com/stretchr/testify/require"
 )
 
 func TestGrantString(t *testing.T) {
 	g := Grant{
-		ACL:      "DATABASE",
-		Grantee:  "public",
-		Type:     "CONNECT",
-		Database: "template1",
+		ACL:      identifiers.New("DATABASE"),
+		Grantee:  identifiers.New("public"),
+		Type:     identifiers.New("CONNECT"),
+		Database: identifiers.New("template1"),
 	}
 	r.Equal(t, `CONNECT ON DATABASE template1 TO public`, g.String())
 
 	g = Grant{
-		ACL:      "SCHEMA",
-		Grantee:  "public",
-		Type:     "CREATE",
-		Database: "template1",
-		Schema:   "public",
+		ACL:      identifiers.New("SCHEMA"),
+		Grantee:  identifiers.New("public"),
+		Type:     identifiers.New("CREATE"),
+		Database: identifiers.New("template1"),
+		Schema:   identifiers.New("public"),
 	}
 	r.Equal(t, `CREATE ON SCHEMA public TO public`, g.String())
 
 	g = Grant{
-		ACL:      "TABLE",
-		Grantee:  "public",
-		Type:     "SELECT",
-		Database: "template1",
-		Object:   "table1",
-		Schema:   "public",
+		ACL:      identifiers.New("TABLE"),
+		Grantee:  identifiers.New("public"),
+		Type:     identifiers.New("SELECT"),
+		Database: identifiers.New("template1"),
+		Object:   identifiers.New("table1"),
+		Schema:   identifiers.New("public"),
 	}
 	r.Equal(t, `SELECT ON TABLE public.table1 TO public`, g.String())
 
 	g = Grant{
-		ACL:    "GLOBAL DEFAULT",
-		Owner:  "postgres",
-		Type:   "SELECT",
-		Object: "TABLES",
+		ACL:    identifiers.New("GLOBAL DEFAULT"),
+		Owner:  identifiers.New("postgres"),
+		Type:   identifiers.New("SELECT"),
+		Object: identifiers.New("TABLES"),
 	}
 	r.Equal(t, `GLOBAL DEFAULT FOR postgres SELECT ON TABLES`, g.String())
 
 	g = Grant{
-		ACL:    "SCHEMA DEFAULT",
-		Owner:  "postgres",
-		Type:   "SELECT",
-		Object: "TABLES",
-		Schema: "public",
+		ACL:    identifiers.New("SCHEMA DEFAULT"),
+		Owner:  identifiers.New("postgres"),
+		Type:   identifiers.New("SELECT"),
+		Object: identifiers.New("TABLES"),
+		Schema: identifiers.New("public"),
 	}
 	r.Equal(t, `DEFAULT FOR postgres IN SCHEMA public SELECT ON TABLES`, g.String())
 
 	g = Grant{
-		ACL:      "TABLE",
-		Grantee:  "public",
-		Type:     "SELECT",
-		Database: "template1",
-		Object:   "table1",
-		Schema:   "public",
+		ACL:      identifiers.New("TABLE"),
+		Grantee:  identifiers.New("public"),
+		Type:     identifiers.New("SELECT"),
+		Database: identifiers.New("template1"),
+		Object:   identifiers.New("table1"),
+		Schema:   identifiers.New("public"),
 		Partial:  true,
 	}
 	r.Equal(t, `PARTIAL SELECT ON TABLE public.table1 TO public`, g.String())
 
 	g = Grant{
-		ACL:     "LANGUAGE",
-		Grantee: "public",
-		Type:    "USAGE",
-		Object:  "plpgsql",
+		ACL:     identifiers.New("LANGUAGE"),
+		Grantee: identifiers.New("public"),
+		Type:    identifiers.New("USAGE"),
+		Object:  identifiers.New("plpgsql"),
 	}
 	r.Equal(t, `USAGE ON LANGUAGE plpgsql TO public`, g.String())
 
 	g = Grant{
-		ACL:     "ALL TABLES IN SCHEMA",
-		Grantee: "dave",
-		Schema:  "public",
-		Type:    "",
+		ACL:     identifiers.New("ALL TABLES IN SCHEMA"),
+		Grantee: identifiers.New("dave"),
+		Schema:  identifiers.New("public"),
+		Type:    0,
 	}
 	r.Equal(t, `ANY ON ALL TABLES IN SCHEMA public TO dave`, g.String())
 }
@@ -92,12 +93,12 @@ func TestExpandDatabase(t *testing.T) {
 	}()
 
 	g := Grant{
-		ACL:      "DATABASE-WIDE",
-		Database: "db0",
+		ACL:      identifiers.New("DATABASE-WIDE"),
+		Database: identifiers.New("db0"),
 	}
 	grants := g.ExpandDatabase("db0")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 
 	grants = g.ExpandDatabase("other-b1")
 	r.Len(t, grants, 0)
@@ -107,10 +108,10 @@ func TestExpandDatabase(t *testing.T) {
 		delete(postgres.Databases, "db0")
 	}()
 
-	g.Database = "__all__"
+	g.Database = allDatabases
 	grants = g.ExpandDatabase("db0")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 }
 
 func TestExpandDatabaseInstanceWide(t *testing.T) {
@@ -125,83 +126,97 @@ func TestExpandDatabaseInstanceWide(t *testing.T) {
 	}()
 
 	g := Grant{
-		ACL:      "INSTANCE-WIDE",
-		Database: "db0",
+		ACL:      identifiers.New("INSTANCE-WIDE"),
+		Database: identifiers.New("db0"),
 	}
 	grants := g.ExpandDatabase("db0")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 
 	grants = g.ExpandDatabase("other-db1")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 
 	postgres.Databases["db0"] = postgres.Database{}
 	defer func() {
 		delete(postgres.Databases, "db0")
 	}()
 
-	g.Database = "__all__"
+	g.Database = allDatabases
 	grants = g.ExpandDatabase("db0")
 	r.Len(t, grants, 1)
-	r.Equal(t, "db0", grants[0].Database)
+	r.Equal(t, "db0", grants[0].Database.String())
 	acls = nil
 }
 
 func TestExpandOwners(t *testing.T) {
 	g := Grant{
-		Database: "db0",
-		Schema:   "nsp0",
-		Owner:    "__auto__",
-		Grantee:  "toto",
+		Database: identifiers.New("db0"),
+		Schema:   identifiers.New("nsp0"),
+		Owner:    autoOwner,
+		Grantee:  identifiers.New("toto"),
 	}
 	db := postgres.Database{
 		Name:  "db0",
 		Owner: "o0",
 		Schemas: map[string]postgres.Schema{
 			"nsp0": {
-				Owner: "o1",
-				Creators: []string{
-					"o0",
-					"o1",
-					"o2",
-				},
+				Owner:    "o1",
+				Creators: ids("o0", "o1", "o2"),
 			},
 		},
 	}
-	grants := g.ExpandOwners(db)
+	grants := g.ExpandOwners(db, nil)
 	r.Len(t, grants, 3)
-	r.Equal(t, "o0", grants[0].Owner)
-	r.Equal(t, "toto", grants[0].Grantee)
-	r.Equal(t, "o1", grants[1].Owner)
-	r.Equal(t, "o2", grants[2].Owner)
+	r.Equal(t, "o0", grants[0].Owner.String())
+	r.Equal(t, "toto", grants[0].Grantee.String())
+	r.Equal(t, "o1", grants[1].Owner.String())
+	r.Equal(t, "o2", grants[2].Owner.String())
+
+	// Global default privileges use database-wide creators.
+	g.Schema = 0
+	// a3 is interned after o*: creators are sorted by name, not by identifier.
+	db.Schemas["nsp1"] = postgres.Schema{Creators: ids("a3", "o0")}
+	grants = g.ExpandOwners(db, databaseCreators(db))
+	r.Len(t, grants, 4)
+	r.Equal(t, "a3", grants[0].Owner.String())
+	r.Equal(t, "o0", grants[1].Owner.String())
+	r.Equal(t, "o1", grants[2].Owner.String())
+	r.Equal(t, "o2", grants[3].Owner.String())
+}
+
+func ids(names ...string) (out []identifiers.Identifier) {
+	for _, n := range names {
+		out = append(out, identifiers.New(n))
+	}
+	return
 }
 
 func TestExpandSchema(t *testing.T) {
 	g := Grant{
-		Schema: "nsp0",
+		Schema: identifiers.New("nsp0"),
 	}
-	grants := g.ExpandSchemas([]string{"nsp0", "nsp1"})
+	grants := g.ExpandSchemas(ids("nsp0", "nsp1"))
 	r.Len(t, grants, 1)
-	r.Equal(t, "nsp0", grants[0].Schema)
+	r.Equal(t, "nsp0", grants[0].Schema.String())
 
 	g = Grant{
-		Schema: "__all__",
+		Schema: identifiers.New("__all__"),
 	}
-	grants = g.ExpandSchemas([]string{"nsp0", "nsp1"})
+	grants = g.ExpandSchemas(ids("nsp0", "nsp1"))
 	r.Len(t, grants, 2)
-	r.Equal(t, "nsp0", grants[0].Schema)
-	r.Equal(t, "nsp1", grants[1].Schema)
+	r.Equal(t, "nsp0", grants[0].Schema.String())
+	r.Equal(t, "nsp1", grants[1].Schema.String())
 }
 
 func TestFormatQuery(t *testing.T) {
 	g := Grant{
-		ACL:      "DATABASE",
-		Type:     "CONNECT",
-		Grantee:  "public",
-		Database: "template1",
-		Object:   "object",
-		Schema:   "nsp",
+		ACL:      identifiers.New("DATABASE"),
+		Type:     identifiers.New("CONNECT"),
+		Grantee:  identifiers.New("public"),
+		Database: identifiers.New("template1"),
+		Object:   identifiers.New("object"),
+		Schema:   identifiers.New("nsp"),
 	}
 
 	q := g.FormatQuery(`GRANT <privilege> ON <acl> <database> TO <grantee>;`)
@@ -215,12 +230,12 @@ func TestFormatQuery(t *testing.T) {
 
 func TestFormatDefaultQuery(t *testing.T) {
 	g := Grant{
-		Owner:    "alice",
-		ACL:      "TABLES",
-		Type:     "SELECT",
-		Grantee:  "public",
-		Database: "template1",
-		Schema:   "nsp",
+		Owner:    identifiers.New("alice"),
+		ACL:      identifiers.New("TABLES"),
+		Type:     identifiers.New("SELECT"),
+		Grantee:  identifiers.New("public"),
+		Database: identifiers.New("template1"),
+		Schema:   identifiers.New("nsp"),
 	}
 
 	q := g.FormatQuery(`ADP FOR <owner> IN SCHEMA <schema> GRANT <privilege> ON <acl> TO <grantee>;`)

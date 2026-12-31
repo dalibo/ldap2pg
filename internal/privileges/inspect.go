@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/postgres"
 	mapset "github.com/deckarep/golang-set/v2"
 )
@@ -15,10 +16,10 @@ func Inspect(ctx context.Context, db postgres.Database, acl string, roles mapset
 	for inspector.Run(ctx); inspector.Next(); {
 		grant := inspector.Grant()
 		// Drop wildcard on public if public is not managed.
-		if grant.IsWildcard() && !roles.Contains(grant.Grantee) {
+		if grant.IsWildcard() && !roles.Contains(grant.Grantee.String()) {
 			continue
 		}
-		if grant.Owner != "" && !roles.Contains(grant.Owner) {
+		if !grant.Owner.IsZero() && !roles.Contains(grant.Owner.String()) {
 			continue
 		}
 
@@ -90,6 +91,7 @@ func (i *inspector) iterGrants() chan Grant {
 			i.err = fmt.Errorf("bad query: %w", err)
 			return
 		}
+		database := identifiers.New(i.database.Name)
 		for rows.Next() {
 			grant, err := acl.RowTo(rows)
 			if err != nil {
@@ -97,18 +99,18 @@ func (i *inspector) iterGrants() chan Grant {
 				return
 			}
 
-			if grant.Database != "" {
+			if !grant.Database.IsZero() {
 				// GRANT ON DATABASE, filter out unmanaged databases.
-				_, exists := postgres.Databases[grant.Database]
+				_, exists := postgres.Databases[grant.Database.String()]
 				if !exists {
 					continue
 				}
 			} else if acl.Scope != "instance" {
-				grant.Database = i.database.Name
+				grant.Database = database
 			}
 
-			if grant.Schema != "" {
-				_, known := i.database.Schemas[grant.Schema]
+			if !grant.Schema.IsZero() {
+				_, known := i.database.Schemas[grant.Schema.String()]
 				if !known {
 					continue
 				}

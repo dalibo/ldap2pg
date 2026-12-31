@@ -26,13 +26,13 @@ func diff(current, wanted []Grant) <-chan postgres.SyncQuery {
 			// grant loop.
 			wantedGrant.Partial = false
 			// Don't revoke irrelevant ANY ... IN SCHEMA
-			if wantedSet.Contains(wantedGrant) || grant.Type == "" {
+			if wantedSet.Contains(wantedGrant) || grant.Type.IsZero() {
 				continue
 			}
 
-			q := grant.FormatQuery(acls[grant.ACL].Revoke)
+			q := grant.FormatQuery(acls[grant.ACL.String()].Revoke)
 			q.Description = "Revoke privileges."
-			q.Database = grant.Database
+			q.Database = grant.Database.String()
 			q.LogArgs = []any{"grant", grant}
 			ch <- q
 		}
@@ -46,15 +46,15 @@ func diff(current, wanted []Grant) <-chan postgres.SyncQuery {
 			// Test if a GRANT ON ALL ... IN SCHEMA is irrelevant.
 			// To avoid regranting each run.
 			wildcardGrant := grant
-			wildcardGrant.Grantee = "public"
-			wildcardGrant.Type = ""
+			wildcardGrant.Grantee = publicRole
+			wildcardGrant.Type = 0
 			if currentSet.Contains(wildcardGrant) {
 				continue
 			}
 
-			q := grant.FormatQuery(acls[grant.ACL].Grant)
+			q := grant.FormatQuery(acls[grant.ACL.String()].Grant)
 			q.Description = "Grant privileges."
-			q.Database = grant.Database
+			q.Database = grant.Database.String()
 			q.LogArgs = []any{"grant", grant}
 			ch <- q
 		}
