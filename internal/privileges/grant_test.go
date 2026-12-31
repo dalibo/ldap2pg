@@ -242,3 +242,53 @@ func TestFormatDefaultQuery(t *testing.T) {
 	r.Equal(t, `ADP FOR %s IN SCHEMA %s GRANT SELECT ON TABLES TO %s;`, q.Query)
 	r.Len(t, q.QueryArgs, 3)
 }
+
+func TestGrantCompare(t *testing.T) {
+	g := Grant{
+		ACL:      identifiers.New("TABLES"),
+		Database: identifiers.New("db"),
+		Schema:   identifiers.New("public"),
+		Object:   identifiers.New("TABLES"),
+		Owner:    identifiers.New("alice"),
+		Type:     identifiers.New("SELECT"),
+		Grantee:  identifiers.New("bob"),
+	}
+	r.Equal(t, 0, g.Compare(g))
+
+	// Partial sorts after complete grant.
+	p := g
+	p.Partial = true
+	r.Equal(t, -1, g.Compare(p))
+	r.Equal(t, 1, p.Compare(g))
+
+	// Wildcard sorts before grants it covers, even partial.
+	w := g
+	w.Type = 0
+	w.Grantee = publicRole
+	r.Equal(t, -1, w.Compare(g))
+	r.Equal(t, -1, w.Compare(p))
+
+	// Each field is significant, higher fields first.
+	fields := []func(*Grant, identifiers.Identifier){
+		func(g *Grant, i identifiers.Identifier) { g.ACL = i },
+		func(g *Grant, i identifiers.Identifier) { g.Database = i },
+		func(g *Grant, i identifiers.Identifier) { g.Schema = i },
+		func(g *Grant, i identifiers.Identifier) { g.Object = i },
+		func(g *Grant, i identifiers.Identifier) { g.Owner = i },
+		func(g *Grant, i identifiers.Identifier) { g.Type = i },
+		func(g *Grant, i identifiers.Identifier) { g.Grantee = i },
+	}
+	for i, set := range fields {
+		a, b := Grant{}, Grant{}
+		set(&a, 1)
+		set(&b, 2)
+		r.Equal(t, -1, a.Compare(b), "field %d", i)
+		r.Equal(t, 1, b.Compare(a), "field %d", i)
+		// Higher field wins over all lower fields.
+		for _, lower := range fields[i+1:] {
+			lower(&a, 0xFFFF)
+		}
+		a.Partial = true
+		r.Equal(t, -1, a.Compare(b), "field %d", i)
+	}
+}

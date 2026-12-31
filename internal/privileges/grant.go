@@ -1,11 +1,13 @@
 package privileges
 
 import (
+	"cmp"
 	"fmt"
 	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
+	"unsafe"
 
 	"github.com/dalibo/ldap2pg/v6/internal/identifiers"
 	"github.com/dalibo/ldap2pg/v6/internal/postgres"
@@ -38,6 +40,35 @@ type Grant struct {
 
 func (g Grant) IsWildcard() bool {
 	return !g.Type.IsZero()
+}
+
+// key packs grant fields in two words for fast comparison.
+//
+// Field order defines sort order: ACL, Database, Schema, Object, Owner, Type,
+// Grantee, Partial. Grants on the same object are adjacent. Zero Type sorts
+// first in its group, thus a wildcard grant precedes grants it covers. Partial
+// sorts last so that a partial grant follows its complete counterpart.
+//
+// Requires 16-bits identifiers: 7 × 16 + 1 bits fit in 128 bits.
+func (g Grant) key() (hi, lo uint64) {
+	hi = uint64(g.ACL)<<48 | uint64(g.Database)<<32 | uint64(g.Schema)<<16 | uint64(g.Object)
+	lo = uint64(g.Owner)<<48 | uint64(g.Type)<<32 | uint64(g.Grantee)<<16
+	if g.Partial {
+		lo |= 1
+	}
+	return
+}
+
+// Fails to compile if identifiers are not 16-bits wide. See Grant.key.
+var _ [2]byte = [unsafe.Sizeof(identifiers.Identifier(0))]byte{}
+
+// Compare grants by identifiers, for sorting and sequential diff.
+//
+// Order follows identifier numbers, not names. See key for field order.
+func (g Grant) Compare(o Grant) int {
+	ahi, alo := g.key()
+	bhi, blo := o.key()
+	return cmp.Or(cmp.Compare(ahi, bhi), cmp.Compare(alo, blo))
 }
 
 var (
