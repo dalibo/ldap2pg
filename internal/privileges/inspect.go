@@ -107,8 +107,8 @@ func (i *inspector) iterGrants() chan Grant {
 				grant.Database = i.database.Name
 			}
 
-			if grant.Schema != "" {
-				_, known := i.database.Schemas[grant.Schema]
+			if !grant.Schema.IsZero() {
+				_, known := i.database.Schemas[grant.Schema.String()]
 				if !known {
 					continue
 				}

@@ -52,7 +52,7 @@ func (a ACL) Register() error {
 		Grantee:  identifiers.New("_grantee_"),
 		Owner:    identifiers.New("_owner_"),
 		Database: "_database_",
-		Schema:   "_schema_",
+		Schema:   identifiers.New("_schema_"),
 		Object:   "_object_",
 	}
 
@@ -96,8 +96,8 @@ func (a ACL) RowTo(r pgx.Row) (Grant, error) {
 	if a.Uses("database") {
 		g.Database = g.Object
 		g.Object = ""
-	} else if g.Schema == "" && a.Uses("schema") {
-		g.Schema = g.Object
+	} else if g.Schema.IsZero() && a.Uses("schema") {
+		g.Schema = identifiers.New(g.Object)
 		g.Object = ""
 	}
 

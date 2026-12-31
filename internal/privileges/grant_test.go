@@ -22,7 +22,7 @@ func TestGrantString(t *testing.T) {
 		Grantee:  identifiers.New("public"),
 		Type:     "CREATE",
 		Database: "template1",
-		Schema:   "public",
+		Schema:   identifiers.New("public"),
 	}
 	r.Equal(t, `CREATE ON SCHEMA public TO public`, g.String())
 
@@ -32,7 +32,7 @@ func TestGrantString(t *testing.T) {
 		Type:     "SELECT",
 		Database: "template1",
 		Object:   "table1",
-		Schema:   "public",
+		Schema:   identifiers.New("public"),
 	}
 	r.Equal(t, `SELECT ON TABLE public.table1 TO public`, g.String())
 
@@ -49,7 +49,7 @@ func TestGrantString(t *testing.T) {
 		Owner:  identifiers.New("postgres"),
 		Type:   "SELECT",
 		Object: "TABLES",
-		Schema: "public",
+		Schema: identifiers.New("public"),
 	}
 	r.Equal(t, `DEFAULT FOR postgres IN SCHEMA public SELECT ON TABLES`, g.String())
 
@@ -59,7 +59,7 @@ func TestGrantString(t *testing.T) {
 		Type:     "SELECT",
 		Database: "template1",
 		Object:   "table1",
-		Schema:   "public",
+		Schema:   identifiers.New("public"),
 		Partial:  true,
 	}
 	r.Equal(t, `PARTIAL SELECT ON TABLE public.table1 TO public`, g.String())
@@ -75,7 +75,7 @@ func TestGrantString(t *testing.T) {
 	g = Grant{
 		ACL:     "ALL TABLES IN SCHEMA",
 		Grantee: identifiers.New("dave"),
-		Schema:  "public",
+		Schema:  identifiers.New("public"),
 		Type:    "",
 	}
 	r.Equal(t, `ANY ON ALL TABLES IN SCHEMA public TO dave`, g.String())
@@ -152,7 +152,7 @@ func TestExpandDatabaseInstanceWide(t *testing.T) {
 func TestExpandOwners(t *testing.T) {
 	g := Grant{
 		Database: "db0",
-		Schema:   "nsp0",
+		Schema:   identifiers.New("nsp0"),
 		Owner:    autoOwner,
 		Grantee:  identifiers.New("toto"),
 	}
@@ -174,7 +174,7 @@ func TestExpandOwners(t *testing.T) {
 	r.Equal(t, "o2", grants[2].Owner.String())
 
 	// Global default privileges use database-wide creators.
-	g.Schema = ""
+	g.Schema = 0
 	// a3 is interned after o*: creators are sorted by name, not by identifier.
 	db.Schemas["nsp1"] = postgres.Schema{Creators: ids("a3", "o0")}
 	grants = g.ExpandOwners(db, databaseCreators(db))
@@ -194,19 +194,19 @@ func ids(names ...string) (out []identifiers.Identifier) {
 
 func TestExpandSchema(t *testing.T) {
 	g := Grant{
-		Schema: "nsp0",
+		Schema: identifiers.New("nsp0"),
 	}
-	grants := g.ExpandSchemas([]string{"nsp0", "nsp1"})
+	grants := g.ExpandSchemas(ids("nsp0", "nsp1"))
 	r.Len(t, grants, 1)
-	r.Equal(t, "nsp0", grants[0].Schema)
+	r.Equal(t, "nsp0", grants[0].Schema.String())
 
 	g = Grant{
-		Schema: "__all__",
+		Schema: identifiers.New("__all__"),
 	}
-	grants = g.ExpandSchemas([]string{"nsp0", "nsp1"})
+	grants = g.ExpandSchemas(ids("nsp0", "nsp1"))
 	r.Len(t, grants, 2)
-	r.Equal(t, "nsp0", grants[0].Schema)
-	r.Equal(t, "nsp1", grants[1].Schema)
+	r.Equal(t, "nsp0", grants[0].Schema.String())
+	r.Equal(t, "nsp1", grants[1].Schema.String())
 }
 
 func TestFormatQuery(t *testing.T) {
@@ -216,7 +216,7 @@ func TestFormatQuery(t *testing.T) {
 		Grantee:  identifiers.New("public"),
 		Database: "template1",
 		Object:   "object",
-		Schema:   "nsp",
+		Schema:   identifiers.New("nsp"),
 	}
 
 	q := g.FormatQuery(`GRANT <privilege> ON <acl> <database> TO <grantee>;`)
@@ -235,7 +235,7 @@ func TestFormatDefaultQuery(t *testing.T) {
 		Type:     "SELECT",
 		Grantee:  identifiers.New("public"),
 		Database: "template1",
-		Schema:   "nsp",
+		Schema:   identifiers.New("nsp"),
 	}
 
 	q := g.FormatQuery(`ADP FOR <owner> IN SCHEMA <schema> GRANT <privilege> ON <acl> TO <grantee>;`)

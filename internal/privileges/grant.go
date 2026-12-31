@@ -3,7 +3,6 @@ package privileges
 import (
 	"fmt"
 	"log/slog"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,11 +28,11 @@ type Grant struct {
 	ACL      string                 // Name of the referenced ACL: DATABASE, TABLES, etc.
 	Type     string                 // Privilege type (USAGE, SELECT, etc.)
 	Database string                 // "" for instance grant.
-	Schema   string                 // "" for database grant.
 	Object   string                 // "" for both schema and database grants.
 	Owner    identifiers.Identifier // For default privileges. Empty otherwise.
 	Grantee  identifiers.Identifier
-	Partial  bool // Used for ALL TABLES permissions.
+	Schema   identifiers.Identifier // Empty for database grant.
+	Partial  bool                   // Used for ALL TABLES permissions.
 }
 
 func (g Grant) IsWildcard() bool {
@@ -43,6 +42,8 @@ func (g Grant) IsWildcard() bool {
 var (
 	// autoOwner references owner placeholder expanded to schema creators.
 	autoOwner = identifiers.New("__auto__")
+	// allSchemas references schema placeholder expanded to all schemas.
+	allSchemas = identifiers.New("__all__")
 	// publicRole references the PUBLIC pseudo-role.
 	publicRole = identifiers.New("public")
 )
@@ -83,7 +84,7 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 		case "<owner>":
 			args = append(args, pgx.Identifier{g.Owner.String()})
 		case "<schema>":
-			args = append(args, pgx.Identifier{g.Schema})
+			args = append(args, pgx.Identifier{g.Schema.String()})
 		default:
 			return
 		}
@@ -100,14 +101,14 @@ func (g Grant) String() string {
 	}
 
 	if !g.Owner.IsZero() {
-		if g.Schema == "" {
+		if g.Schema.IsZero() {
 			b.WriteString("GLOBAL ")
 		}
 		b.WriteString("DEFAULT FOR ")
 		b.WriteString(g.Owner.String())
-		if g.Schema != "" {
+		if !g.Schema.IsZero() {
 			b.WriteString(" IN SCHEMA ")
-			b.WriteString(g.Schema)
+			b.WriteString(g.Schema.String())
 		}
 		b.WriteByte(' ')
 	}
@@ -124,10 +125,10 @@ func (g Grant) String() string {
 		b.WriteString(g.ACL)
 		b.WriteByte(' ')
 		o := strings.Builder{}
-		if g.Database != "" && g.Schema == "" && g.Object == "" {
+		if g.Database != "" && g.Schema.IsZero() && g.Object == "" {
 			o.WriteString(g.Database)
 		} else {
-			o.WriteString(g.Schema)
+			o.WriteString(g.Schema.String())
 			if g.Object != "" {
 				if o.Len() > 0 {
 					o.WriteByte('.')
@@ -193,10 +194,10 @@ func (g Grant) ExpandOwners(database postgres.Database, allCreators []identifier
 
 	// Yield default privilege for database owner.
 	var creators []identifiers.Identifier
-	if g.Schema == "" {
+	if g.Schema.IsZero() {
 		creators = allCreators
 	} else {
-		creators = database.Schemas[g.Schema].Creators
+		creators = database.Schemas[g.Schema.String()].Creators
 	}
 
 	for _, role := range creators {
@@ -219,8 +220,8 @@ func databaseCreators(database postgres.Database) []identifiers.Identifier {
 	return l
 }
 
-func (g Grant) ExpandSchemas(schemas []string) (out []Grant) {
-	if g.Schema != "__all__" {
+func (g Grant) ExpandSchemas(schemas []identifiers.Identifier) (out []Grant) {
+	if g.Schema != allSchemas {
 		out = append(out, g)
 		return
 	}
@@ -245,7 +246,10 @@ func Expand(in []Grant, database postgres.Database) (out []Grant) {
 
 	in = out
 	out = nil
-	schemas := slices.Collect(maps.Keys(database.Schemas))
+	var schemas []identifiers.Identifier
+	for name := range database.Schemas {
+		schemas = append(schemas, identifiers.New(name))
+	}
 	for _, grant := range in {
 		out = append(out, grant.ExpandSchemas(schemas)...)
 	}

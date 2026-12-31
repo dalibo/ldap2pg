@@ -140,7 +140,7 @@ func (r GrantRule) Generate(results *ldap.Result) <-chan Grant {
 				}
 
 				if acl.Uses("schema") {
-					grant.Schema = r.Schema.Format(values)
+					grant.Schema = identifiers.New(r.Schema.Format(values))
 				}
 
 				if acl.Uses("object") {
