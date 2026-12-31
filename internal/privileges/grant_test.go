@@ -11,7 +11,7 @@ import (
 func TestGrantString(t *testing.T) {
 	g := Grant{
 		ACL:      "DATABASE",
-		Grantee:  "public",
+		Grantee:  identifiers.New("public"),
 		Type:     "CONNECT",
 		Database: "template1",
 	}
@@ -19,7 +19,7 @@ func TestGrantString(t *testing.T) {
 
 	g = Grant{
 		ACL:      "SCHEMA",
-		Grantee:  "public",
+		Grantee:  identifiers.New("public"),
 		Type:     "CREATE",
 		Database: "template1",
 		Schema:   "public",
@@ -28,7 +28,7 @@ func TestGrantString(t *testing.T) {
 
 	g = Grant{
 		ACL:      "TABLE",
-		Grantee:  "public",
+		Grantee:  identifiers.New("public"),
 		Type:     "SELECT",
 		Database: "template1",
 		Object:   "table1",
@@ -55,7 +55,7 @@ func TestGrantString(t *testing.T) {
 
 	g = Grant{
 		ACL:      "TABLE",
-		Grantee:  "public",
+		Grantee:  identifiers.New("public"),
 		Type:     "SELECT",
 		Database: "template1",
 		Object:   "table1",
@@ -66,7 +66,7 @@ func TestGrantString(t *testing.T) {
 
 	g = Grant{
 		ACL:     "LANGUAGE",
-		Grantee: "public",
+		Grantee: identifiers.New("public"),
 		Type:    "USAGE",
 		Object:  "plpgsql",
 	}
@@ -74,7 +74,7 @@ func TestGrantString(t *testing.T) {
 
 	g = Grant{
 		ACL:     "ALL TABLES IN SCHEMA",
-		Grantee: "dave",
+		Grantee: identifiers.New("dave"),
 		Schema:  "public",
 		Type:    "",
 	}
@@ -154,7 +154,7 @@ func TestExpandOwners(t *testing.T) {
 		Database: "db0",
 		Schema:   "nsp0",
 		Owner:    autoOwner,
-		Grantee:  "toto",
+		Grantee:  identifiers.New("toto"),
 	}
 	db := postgres.Database{
 		Name:  "db0",
@@ -169,7 +169,7 @@ func TestExpandOwners(t *testing.T) {
 	grants := g.ExpandOwners(db, nil)
 	r.Len(t, grants, 3)
 	r.Equal(t, "o0", grants[0].Owner.String())
-	r.Equal(t, "toto", grants[0].Grantee)
+	r.Equal(t, "toto", grants[0].Grantee.String())
 	r.Equal(t, "o1", grants[1].Owner.String())
 	r.Equal(t, "o2", grants[2].Owner.String())
 
@@ -213,7 +213,7 @@ func TestFormatQuery(t *testing.T) {
 	g := Grant{
 		ACL:      "DATABASE",
 		Type:     "CONNECT",
-		Grantee:  "public",
+		Grantee:  identifiers.New("public"),
 		Database: "template1",
 		Object:   "object",
 		Schema:   "nsp",
@@ -233,7 +233,7 @@ func TestFormatDefaultQuery(t *testing.T) {
 		Owner:    identifiers.New("alice"),
 		ACL:      "TABLES",
 		Type:     "SELECT",
-		Grantee:  "public",
+		Grantee:  identifiers.New("public"),
 		Database: "template1",
 		Schema:   "nsp",
 	}

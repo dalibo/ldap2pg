@@ -26,22 +26,26 @@ import (
 //
 // Keep identifiers and bool fields last to avoid padding.
 type Grant struct {
-	Grantee  string
 	ACL      string                 // Name of the referenced ACL: DATABASE, TABLES, etc.
 	Type     string                 // Privilege type (USAGE, SELECT, etc.)
 	Database string                 // "" for instance grant.
 	Schema   string                 // "" for database grant.
 	Object   string                 // "" for both schema and database grants.
 	Owner    identifiers.Identifier // For default privileges. Empty otherwise.
-	Partial  bool                   // Used for ALL TABLES permissions.
+	Grantee  identifiers.Identifier
+	Partial  bool // Used for ALL TABLES permissions.
 }
 
 func (g Grant) IsWildcard() bool {
 	return g.Type != ""
 }
 
-// autoOwner references owner placeholder expanded to schema creators.
-var autoOwner = identifiers.New("__auto__")
+var (
+	// autoOwner references owner placeholder expanded to schema creators.
+	autoOwner = identifiers.New("__auto__")
+	// publicRole references the PUBLIC pseudo-role.
+	publicRole = identifiers.New("public")
+)
 
 var qArgRe = regexp.MustCompile(`<[a-z]+>`)
 
@@ -73,7 +77,7 @@ func (g Grant) FormatQuery(s string) (q postgres.SyncQuery) {
 		case "<database>":
 			args = append(args, pgx.Identifier{g.Database})
 		case "<grantee>":
-			args = append(args, pgx.Identifier{g.Grantee})
+			args = append(args, pgx.Identifier{g.Grantee.String()})
 		case "<object>":
 			args = append(args, pgx.Identifier{g.Object})
 		case "<owner>":
@@ -134,9 +138,9 @@ func (g Grant) String() string {
 		b.WriteString(o.String())
 	}
 
-	if g.Grantee != "" {
+	if !g.Grantee.IsZero() {
 		b.WriteString(" TO ")
-		b.WriteString(g.Grantee)
+		b.WriteString(g.Grantee.String())
 	}
 
 	return b.String()

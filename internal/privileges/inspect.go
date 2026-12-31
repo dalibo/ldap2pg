@@ -15,7 +15,7 @@ func Inspect(ctx context.Context, db postgres.Database, acl string, roles mapset
 	for inspector.Run(ctx); inspector.Next(); {
 		grant := inspector.Grant()
 		// Drop wildcard on public if public is not managed.
-		if grant.IsWildcard() && !roles.Contains(grant.Grantee) {
+		if grant.IsWildcard() && !roles.Contains(grant.Grantee.String()) {
 			continue
 		}
 		if !grant.Owner.IsZero() && !roles.Contains(grant.Owner.String()) {

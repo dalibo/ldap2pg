@@ -46,7 +46,7 @@ func diff(current, wanted []Grant) <-chan postgres.SyncQuery {
 			// Test if a GRANT ON ALL ... IN SCHEMA is irrelevant.
 			// To avoid regranting each run.
 			wildcardGrant := grant
-			wildcardGrant.Grantee = "public"
+			wildcardGrant.Grantee = publicRole
 			wildcardGrant.Type = ""
 			if currentSet.Contains(wildcardGrant) {
 				continue

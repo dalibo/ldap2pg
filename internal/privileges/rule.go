@@ -131,7 +131,7 @@ func (r GrantRule) Generate(results *ldap.Result) <-chan Grant {
 				acl := acls[priv.ACL()]
 				grant := Grant{
 					ACL:     priv.On,
-					Grantee: r.To.Format(values),
+					Grantee: identifiers.New(r.To.Format(values)),
 					Type:    priv.Type,
 				}
 

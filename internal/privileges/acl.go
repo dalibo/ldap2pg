@@ -49,7 +49,7 @@ func (a ACL) Register() error {
 	g := Grant{
 		ACL:      a.Name,
 		Type:     "PRIV",
-		Grantee:  "_grantee_",
+		Grantee:  identifiers.New("_grantee_"),
 		Owner:    identifiers.New("_owner_"),
 		Database: "_database_",
 		Schema:   "_schema_",
