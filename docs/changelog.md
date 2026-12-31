@@ -14,6 +14,7 @@ pages](https://github.com/dalibo/ldap2pg/pulls?utf8=%E2%9C%93&q=is%3Apr%20is%3Am
 # Unreleased
 
 - Reduce memory usage for privileges.
+- Fix ALL TABLES and ALL SEQUENCES grants regranted on each run when granted by multiple grantors.
 
 
 # ldap2pg 6.6.0
